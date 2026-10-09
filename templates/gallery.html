@@ -10,7 +10,7 @@
   <p><a href="/upload">Upload a Photo</a></p>
   <div class="grid">
     {% for name in photos %}
-      <img src="/photos/{{ name }}" alt="">
+      <img src="/thumbs/{{ thumb_name(name) }}" alt="">
     {% else %}
       <p>No photos yet.</p>
     {% endfor %}
