@@ -6,15 +6,24 @@
 </head>
 <body>
   <h1>Upload a Photo</h1>
+
+  {% if saved is not none %}
+    <p> Saved {{ saved }} photo(s).</p>
+  {% endif %}
+  {% if rejected %}
+    <p>Skipped {{ rejected }} file(s) with unsupported types.</p>
+  {% endif%}
+
+
   <form method="post" action="/upload" enctype="multipart/form-data">
-    <input type="file" name="photo" accept="image/*" required>
+    <input type="file" name="photo" accept="image/*" multiple required>
     <div style="margin: 20px 0;">
     <button type="submit">Upload</button>
     </div>
   </form>
-  <h1>Go Home</h1>
+  <h1>View Gallery</h1>
   <div>
-    <p><a href="/">Home</a></p>
+    <p><a href="/">Gallery</a></p>
   </div>
 </body>
 </html>
