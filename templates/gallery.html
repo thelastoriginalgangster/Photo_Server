@@ -10,10 +10,19 @@
   <p><a href="/upload">Upload a Photo</a></p>
   <div class="grid">
     {% for name in photos %}
-      <img src="/thumbs/{{ thumb_name(name) }}" alt="">
+      <button type="button" data-full="{{ name }}"> 
+        <img src="/thumbs/{{ thumb_name(name) }}" alt="">
+      </button>
     {% else %}
       <p>No photos yet.</p>
     {% endfor %}
   </div>
+
+  <dialog id="viewer">
+    <button type="button" class="close" aria-label="Close">&times;</button>
+    <img id="viewer-img" alt="">
+  </dialog>
+
+  <script src="/static/enlarge.js"></script>
 </body>
 </html>

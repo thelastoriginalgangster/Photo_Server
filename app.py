@@ -55,8 +55,10 @@ def fill_missing_thumbnails():
 
 app.jinja_env.globals["thumb_name"] = thumb_name
 
+
 @app.get("/")
 def index():
+    fill_missing_thumbnails()
     return render_template("gallery.html", photos=list_photos())
 
 @app.get("/photos/<path:filename>")
