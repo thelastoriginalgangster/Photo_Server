@@ -8,6 +8,9 @@
 <body>
   <h1>Photos</h1>
   <p><a href="/upload">Upload a Photo</a></p>
+  <div>
+    <p><a href="/albums">View and create albums</a></p>
+  </div>
   <div class="grid">
     {% for name in photos %}
       <button type="button" data-full="{{ name }}"> 
@@ -17,7 +20,6 @@
       <p>No photos yet.</p>
     {% endfor %}
   </div>
-
   <dialog id="viewer">
     <button type="button" class="close" aria-label="Close">&times;</button>
     <img id="viewer-img" alt="">

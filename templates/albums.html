@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Albums</title>
+  <link rel="stylesheet" href="/static/album.css">
+</head>
+<body>
+  <h1>Albums</h1>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <p class="{{ category }}">{{ message }}</p>
+    {% endfor %}
+  {% endwith %}
+
+  <button id="open_album_create">Create Album</button>
+  <dialog id="album_create_dialog">
+    <h2>Create Album</h2>
+    <form action="/albums" method="POST">
+      <label for="album_name">Enter new album name</label>
+      <input type="text" id="album_name" name="album_name">
+      <button type="submit">Submit</button>
+    </form>
+  <button id="close_album_create">Close</button>
+  </dialog>
+
+  <button id="open_album_delete">Delete an Album</button>
+  <dialog id="album_delete_dialog">
+    <h2>Delete Album</h2>
+    <form action="/albums/delete" method="POST">
+      <label for="delete_album">Select an album to delete:</label>
+      <select id="delete_album" name="delete_album" onchange="if (confirm('Delete this album permanently?')) this.form.submit();">
+        <option value="" disabled selected>Click item to delete</option>
+        {% for album in albums %}
+          <option value="{{ album['id'] }}">{{ album['name'] }} (ID: {{ album['id'] }})</option>
+        {% endfor %}
+      </select>
+    </form>
+    <button id="close_album_delete">Close</button>
+  </dialog>
+
+
+  <div class="grid">
+    {% for album in albums %}
+      <p>{{ album["name"] }}</p>
+    {% else %}
+      <p>No Albums Yet.</p>
+    {% endfor %}
+  </div>
+
+  <script src="/static/album.js"></script>
+</body>
+</html>
+

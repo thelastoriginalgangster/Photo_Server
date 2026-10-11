@@ -1,5 +1,6 @@
 import os
 import uuid
+import sqlite3
 from flask import Flask, render_template, request, redirect, url_for, send_from_directory, flash
 from PIL import Image, ImageOps
 
@@ -14,11 +15,14 @@ app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB per submission
 # flash() needs a secret key. Set a real one on the server.
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
 
+DB_PATH = os.path.abspath(os.environ.get("DB_PATH", "./data/app.db"))
 PHOTO_DIR = os.path.abspath(os.environ.get("PHOTO_DIR", "./photos"))
 THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./thumbs"))
+ALBUM_DIR = os.path.abspath(os.environ.get("ALBUM_DIR", "./albums"))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
 THUMB_SIZE = (400, 400)
 
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 os.makedirs(PHOTO_DIR, exist_ok=True)
 os.makedirs(THUMB_DIR, exist_ok=True)
 
@@ -30,6 +34,36 @@ def list_photos():
     # Newest first, based on write time
     names.sort(key=lambda n: os.path.getmtime(os.path.join(PHOTO_DIR, n)), reverse=True)
     return names
+def list_albums():
+    conn = get_db()
+    rows = conn.execute("SELECT id, name FROM albums ORDER BY name").fetchall()
+    conn.close()
+    return rows
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+def sync_photos_to_db():
+    conn = get_db()
+    for name in list_photos():
+        photo_id, ext = os.path.splitext(name)
+        conn.execute(
+            "INSERT OR IGNORE INTO photos (id, ext) VALUES (?, ?)",
+            (photo_id, ext),
+        )
+    conn.commit()
+    conn.close()
+
+def find_original(photo_id):
+    conn = get_db()
+    row = conn.execute("SELECT ext FROM photos WHERE id = ?", (photo_id)).fetchone()
+    conn.close()
+    if row is None:
+        return None
+    return photo_id + row["ext"]
 
 def thumb_name(filename):
     # Every thumbnail is a JPEG, named after the original's ID
@@ -59,6 +93,7 @@ app.jinja_env.globals["thumb_name"] = thumb_name
 @app.get("/")
 def index():
     fill_missing_thumbnails()
+    sync_photos_to_db()
     return render_template("gallery.html", photos=list_photos())
 
 @app.get("/photos/<path:filename>")
@@ -110,9 +145,49 @@ def upload():
 
     if saved:
         flash(f"Saved {saved} photo(s).", "success")
-
+    sync_photos_to_db()
     return redirect(url_for("upload_page"))
+
+@app.get("/albums")
+def album_page():
+  return render_template("albums.html", albums=list_albums())
+
+
+@app.post("/albums")
+def create_album():
+  album = request.form.get("album_name", "").strip()
+  if album == "":
+    flash(f"no name given, try again.")
+    return redirect(url_for("album_page"))
+
+  conn = get_db()
+  #cur = conn.cursor()
+  existing = conn.execute("SELECT 1 FROM albums WHERE name = ?", (album,)).fetchone()
+  if existing:
+    conn.close()
+    flash(f"An album named '{album}' already exists.")
+    return redirect(url_for("album_page"))
+
+  conn.execute("INSERT INTO albums (name) VALUES (?)", (album,))
+  conn.commit()
+  conn.close()
+  flash(f"album '{album}' succesfully created")
+  return redirect(url_for("album_page"))
+
+@app.post("/albums/delete")
+def delete_album():
+  album_id = request.form.get("delete_album", type=int)
+  if album_id is None:
+    flash("No album selected.", "error")
+    return redirect(url_for("album_page"))
+  conn = get_db()
+  album_sql = conn.execute("SELECT id FROM albums WHERE id = ?" (id,)).fetchone()
+  if album_sql == "":
+    flash(f"Album name: '{name}' and id '{id}] already does not exist")
+    return redirect(url_for("album_page"))
+
 
 if __name__ == "__main__":
     fill_missing_thumbnails()
     app.run(debug=True, port=5001)
+
