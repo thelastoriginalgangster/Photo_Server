@@ -1,1 +1,13 @@
-
+services:
+  photos:
+    build: .
+    ports:
+      - "5001:5000"
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH}
+    volumes:
+      - /srv/photo-app/photos:/data/photos
+      - /srv/photo-app/thumbs:/data/thumbs
+      - /srv/photo-app/db:/data/db
+    restart: unless-stopped
