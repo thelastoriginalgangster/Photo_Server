@@ -7,6 +7,9 @@
 </head>
 <body>
   <h1>Albums</h1>
+    <form method="post" action="/logout" style="display:inline">
+      <button type="submit">Log out</button>
+    </form>
   <h2><a href="/">Go Home</a></h2>
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for category, message in messages %}

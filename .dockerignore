@@ -1,0 +1,11 @@
+.git
+.gitignore
+.venv
+venv
+photos
+thumbs
+data
+.env
+__pycache__
+*.pyc
+.DS_Store

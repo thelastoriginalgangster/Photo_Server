@@ -7,6 +7,9 @@
 </head>
 <body>
   <h1>Photos in album {{ album['name'] }}</h1>
+    <form method="post" action="/logout" style="display:inline">
+      <button type="submit">Log out</button>
+    </form>
   <p><a href="/">Go Home</a> | <a href="/albums">All Albums</a></p>
   <div class="grid">
     {% for photo in photos %}

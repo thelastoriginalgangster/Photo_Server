@@ -1,8 +1,9 @@
 import os
 import uuid
 import sqlite3
-from flask import abort, Flask, render_template, request, redirect, url_for, send_from_directory, flash
+from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash
 from PIL import Image, ImageOps
+from werkzeug.security import check_password_hash
 
 try:
     import pillow_heif
@@ -12,6 +13,9 @@ except ImportError:
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB per submission
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
 # flash() needs a secret key. Set a real one on the server.
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
 
@@ -21,6 +25,12 @@ THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./thumbs"))
 ALBUM_DIR = os.path.abspath(os.environ.get("ALBUM_DIR", "./albums"))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
 THUMB_SIZE = (400, 400)
+APP_PASSWORD_HASH = os.environ.get("APP_PASSWORD_HASH")
+
+if not APP_PASSWORD_HASH:
+  print("hash not found for password, no one can log in.")
+
+
 
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 os.makedirs(PHOTO_DIR, exist_ok=True)
@@ -60,7 +70,7 @@ def sync_photos_to_db():
 
 def find_original(photo_id):
     conn = get_db()
-    row = conn.execute("SELECT ext FROM photos WHERE id = ?", (photo_id)).fetchone()
+    row = conn.execute("SELECT ext FROM photos WHERE id = ?", (photo_id,)).fetchone()
     conn.close()
     if row is None:
         return None
@@ -89,7 +99,29 @@ def fill_missing_thumbnails():
                 print(f"Could not make thumbnail for {name}: {e}")
 
 app.jinja_env.globals["thumb_name"] = thumb_name
+@app.before_request
+def require_login():
+  #login page and sttic files must stay public
+  if request.endpoint in ("login", "static"):
+    return None
+  if not session.get("logged_in"):
+    return redirect(url_for("login"))
 
+@app.route("/login", methods=["GET", "POST"])
+def login():
+  if request.method == "POST":
+    password = request.form.get("password", "")
+    if APP_PASSWORD_HASH and check_password_hash(APP_PASSWORD_HASH, password):
+      session.clear()
+      session["logged_in"] = True
+      return redirect(url_for("index"))
+    flash(f"worng password. try again.", "error")
+  return render_template("login.html")
+
+@app.post("/logout")
+def logout():
+  session.clear()
+  return redirect(url_for("login"))
 
 @app.get("/")
 def index():
