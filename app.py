@@ -1,7 +1,7 @@
 import os
 import uuid
 import sqlite3
-from flask import Flask, render_template, request, redirect, url_for, send_from_directory, flash
+from flask import abort, Flask, render_template, request, redirect, url_for, send_from_directory, flash
 from PIL import Image, ImageOps
 
 try:
@@ -56,6 +56,7 @@ def sync_photos_to_db():
         )
     conn.commit()
     conn.close()
+
 
 def find_original(photo_id):
     conn = get_db()
@@ -150,7 +151,8 @@ def upload():
 
 @app.get("/albums")
 def album_page():
-  return render_template("albums.html", albums=list_albums())
+  photos_base =  [os.path.splitext(name)[0] for name in list_photos()]
+  return render_template("albums.html", albums=list_albums(), photos=photos_base)
 
 
 @app.post("/albums")
@@ -161,7 +163,6 @@ def create_album():
     return redirect(url_for("album_page"))
 
   conn = get_db()
-  #cur = conn.cursor()
   existing = conn.execute("SELECT 1 FROM albums WHERE name = ?", (album,)).fetchone()
   if existing:
     conn.close()
@@ -176,15 +177,56 @@ def create_album():
 
 @app.post("/albums/delete")
 def delete_album():
+  conn = get_db()
   album_id = request.form.get("delete_album", type=int)
   if album_id is None:
     flash("No album selected.", "error")
     return redirect(url_for("album_page"))
-  conn = get_db()
-  album_sql = conn.execute("SELECT id FROM albums WHERE id = ?" (id,)).fetchone()
-  if album_sql == "":
-    flash(f"Album name: '{name}' and id '{id}] already does not exist")
+
+  row = conn.execute("SELECT name FROM albums WHERE id = ?", (album_id,)).fetchone()
+  if row is None:
+    conn.close()
+    flash(f"That album no longer exists.", "error")
     return redirect(url_for("album_page"))
+  conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
+  conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
+  conn.commit()
+  conn.close()
+
+  flash(f"deleted album '{row['name']}'. its photos are still in the gallery.", "success") 
+  return redirect(url_for("album_page"))
+
+@app.post("/albums/add")
+def photo_to_album():
+  album_id = request.form.get("add_photo_album_select", type=int)
+  photo_ids = request.form.getlist("photo")
+  if album_id is None:
+    flash("choose an album first.", "error")
+    return redirect(url_for("album_page"))
+  if not photo_ids:
+    flash(f"no photos given", "error")
+    return redirect(url_for("album_page"))
+
+  conn = get_db()
+  conn.executemany("INSERT OR IGNORE INTO album_photos (album_id, photo_id) VALUES (?, ?)", [(album_id, photos) for photos in photo_ids],)
+  conn.commit()
+  conn.close()
+  return redirect(url_for("album_page"))
+
+@app.get("/albums/<int:album_id>")
+def view_album(album_id):
+  conn = get_db()
+  album = conn.execute("SELECT id, name FROM albums WHERE id =?", (album_id,)).fetchone()
+  if album is None:
+    conn.close()
+    abort(404)
+  rows = conn.execute("SELECT photo_id FROM album_photos WHERE album_id = ?", (album_id,)).fetchall()
+  conn.close()
+  photo_ids = [row["photo_id"] for row in rows]
+  return render_template("view_album.html", album=album, photos=photo_ids)
+
+
+
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Album View for {{ album['name'] }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <h1>Photos in album {{ album['name'] }}</h1>
+  <p><a href="/">Go Home</a> | <a href="/albums">All Albums</a>></p>
+  <div class="grid">
+    {% for photo_id in photos %}
+      <img src="/thumbs/{{ thumb_name(photo_id) }}" alt="">
+    {% else %}
+      <p>No photos yet.</p>
+    {% endfor %}
+  </div>
+
+
+</body>
+</html>

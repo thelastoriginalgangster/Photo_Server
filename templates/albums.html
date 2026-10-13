@@ -7,6 +7,7 @@
 </head>
 <body>
   <h1>Albums</h1>
+  <h2><a href="/">Go Home</a></h2>
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for category, message in messages %}
       <p class="{{ category }}">{{ message }}</p>
@@ -39,16 +40,44 @@
     <button id="close_album_delete">Close</button>
   </dialog>
 
+  <button id="add_photos">Add Photos to Album</button>
+  <dialog id="add_photos_dialog">
+    <h2>Add Photos to Album</h2>
+    <form action="/albums/add" method="post">
+      <label for="album_select">Add to which album</label>
+      <select id="album_select" name="add_photo_album_select" required>
+        <option value="" disabled selected>Choose an album</option>
+          {% for album in albums %}
+            <option value="{{ album['id'] }}">{{ album['name'] }}</option>
+          {% endfor %}
+      </select>
 
-  <div class="grid">
+      <div class="photo-picker">
+        {% for name in photos %}
+          <label class="photo-choice">
+            <input type="checkbox" name="photo" value="{{ name.rsplit('.', 1)[0] }}">
+            <img src="/thumbs/{{ thumb_name(name) }}" alt="">
+          </label>
+        {% else %}
+          <p>No photos yet.</p>
+        {% endfor %}
+      </div>
+
+      <div class="dialog-actions">
+        <button type="submit">Confirm Selection</button>
+        <button type="button" id="cancel_sel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <h2>Albums</h2>
+  <div>
     {% for album in albums %}
-      <p>{{ album["name"] }}</p>
-    {% else %}
-      <p>No Albums Yet.</p>
+      <p><a href=/albums/{{ album['id'] }}>{{ album['name'] }}</a></p>
     {% endfor %}
   </div>
+
 
   <script src="/static/album.js"></script>
 </body>
 </html>
-
