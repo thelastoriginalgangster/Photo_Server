@@ -44,6 +44,7 @@
   <dialog id="add_photos_dialog">
     <h2>Add Photos to Album</h2>
     <form action="/albums/add" method="post">
+    <div>
       <label for="album_select">Add to which album</label>
       <select id="album_select" name="add_photo_album_select" required>
         <option value="" disabled selected>Choose an album</option>
@@ -51,6 +52,7 @@
             <option value="{{ album['id'] }}">{{ album['name'] }}</option>
           {% endfor %}
       </select>
+    </div>
 
       <div class="photo-picker">
         {% for name in photos %}

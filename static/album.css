@@ -9,3 +9,18 @@
   background-color: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(4px);
 }
+
+.dialog-actions {
+  position: fixed;   /* 1. Locks it to the viewport */
+  bottom: 20px;      /* 2. Displaces it 20px from the bottom */
+  left: 20px;       /* 3. Displaces it 20px from the right */
+  z-index: 1000;     /* 4. Ensures it stays on top of other content */
+  display: flex;
+  gap: 9px;
+}
+
+.photo-picker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
