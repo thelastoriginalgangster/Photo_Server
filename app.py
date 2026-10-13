@@ -220,10 +220,9 @@ def view_album(album_id):
   if album is None:
     conn.close()
     abort(404)
-  rows = conn.execute("SELECT photo_id FROM album_photos WHERE album_id = ?", (album_id,)).fetchall()
+  photos = conn.execute("SELECT p.id, p.ext FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = ?", (album_id,),).fetchall()
   conn.close()
-  photo_ids = [row["photo_id"] for row in rows]
-  return render_template("view_album.html", album=album, photos=photo_ids)
+  return render_template("view_album.html", album=album, photos=photos)
 
 
 
