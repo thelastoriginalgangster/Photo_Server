@@ -227,7 +227,7 @@ def delete_album():
     conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
     conn.commit()
     flash(f"deleted album '{row['name']}'. its photos are still in the gallery.", "success") 
-  except: sqlite3.Error:
+  except sqlite3.Error:
     conn.rollback()
     app.logger.exception("Could not delete album %s", album_id)
     flash("Could not delete album", "error")
