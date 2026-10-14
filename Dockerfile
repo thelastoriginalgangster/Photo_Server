@@ -12,4 +12,4 @@ ENV PHOTO_DIR=/data/photos \
     DB_PATH=/data/db/app.db \
     UPLOAD_DIR=/data/uploads
 
-CMD ["sh", "-c", "python init_db.py && gunicorn -w 2 -b 0.0.0.0:5000 app:app"]
+CMD ["sh", "-c", "python init_db.py && gunicorn -w 2 -b 0.0.0.0:5000 --timeout 900 app:app"]
