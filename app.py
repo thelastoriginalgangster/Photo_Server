@@ -218,7 +218,7 @@ def upload_from_folder():
     flash(message, "error")
   if not saved and not rejected:
     flash("the uploads folder was already empty.", "error")
-
+  return redirect(url_for("upload_page"))
 @app.get("/albums")
 def album_page():
   photos_base =  [os.path.splitext(name)[0] for name in list_photos()]
