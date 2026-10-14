@@ -13,7 +13,7 @@ except ImportError:
     pass  # HEIC uploads will be rejected without pillow-heif
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB per submission
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 100 MB per submission
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
