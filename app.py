@@ -206,7 +206,7 @@ def upload_from_folder():
       make_thumbnail(new_name)
     except:
       os.remove(dst)
-      rejected.append(f"{name}: could not make thumbnail ({e})")
+      rejected.append(f"{name}: could not make thumbnail")
       continue
     os.remove(src)
     saved += 1
