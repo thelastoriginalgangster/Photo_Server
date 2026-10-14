@@ -1,4 +1,5 @@
 import os
+import shutil
 import uuid
 import sqlite3
 from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash
@@ -21,6 +22,7 @@ app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
 
 DB_PATH = os.path.abspath(os.environ.get("DB_PATH", "./data/app.db"))
 PHOTO_DIR = os.path.abspath(os.environ.get("PHOTO_DIR", "./photos"))
+UPLOAD_DIR = os.path.abspath(os.environ.get("UPLOAD_DIR", "./uploads"))
 THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./thumbs"))
 ALBUM_DIR = os.path.abspath(os.environ.get("ALBUM_DIR", "./albums"))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
@@ -34,6 +36,7 @@ if not APP_PASSWORD_HASH:
 
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 os.makedirs(PHOTO_DIR, exist_ok=True)
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(THUMB_DIR, exist_ok=True)
 
 def list_photos():
@@ -180,6 +183,41 @@ def upload():
         flash(f"Saved {saved} photo(s).", "success")
     sync_photos_to_db()
     return redirect(url_for("upload_page"))
+
+@app.post("/upload/from-folder")
+def upload_from_folder():
+  saved = 0
+  rejected = []
+
+  for name in sorted(os.listdir(UPLAOD_DIR)):
+    src = os.path.join(UPLOAD_DIR, name)
+    if not os.path.isfile(src):
+      continue
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+      rejected.append(f"{name} : unsupported file type")
+      continue
+    new_name = uuid.uuid4().hex + ext
+    dst = os.path.join(PHOTO_DIR, new_name)
+    #copy2 keeps OG mod time rather than copy time
+    shutil.copy2(src, dst)
+
+    try:
+      make_thumbnail(new_name)
+    except:
+      os.remove(dst)
+      rejected.append(f"{name}: could not make thumbnail ({e})")
+      continue
+    os.remove(src)
+    saved += 1
+
+  sync_photos_to_db()
+  if saved:
+    flash(f"Imported {saved} photo(s) from the uploads folder.", "success")
+  for message in rejected:
+    flash(message, "error")
+  if not saved and not rejected:
+    flash("the uploads folder was already empty.", "error")
 
 @app.get("/albums")
 def album_page():

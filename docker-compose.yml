@@ -10,4 +10,5 @@ services:
       - /srv/photo-app/photos:/data/photos
       - /srv/photo-app/thumbs:/data/thumbs
       - /srv/photo-app/db:/data/db
+      - /srv/photo-app/uploads:/data/uploads
     restart: unless-stopped

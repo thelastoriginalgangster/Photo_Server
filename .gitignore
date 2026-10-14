@@ -6,3 +6,4 @@ thumbs/
 data/
 .env
 .DS_Store
+uploads/
