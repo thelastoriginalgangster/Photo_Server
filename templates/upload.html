@@ -7,12 +7,14 @@
 <body>
   <h1>Upload a Photo</h1>
 
-  {% if saved is not none %}
-    <p> Saved {{ saved }} photo(s).</p>
-  {% endif %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <p class="{{ category }}">{{ message }}</p>
+    {% endfor %}
+  {% endwith %}
   {% if rejected %}
     <p>Skipped {{ rejected }} file(s) with unsupported types.</p>
-  {% endif%}
+  {% endif %}
 
 
   <form method="post" action="/upload" enctype="multipart/form-data">

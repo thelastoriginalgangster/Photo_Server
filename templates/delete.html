@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Delete Photos</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <h1>Delete Photos</h1>
+    <p><a href="/">Go Home</a></p>
+    <h2>Choose Photos to Delete</h2>
+    <form action="/delete/send" method="post">
+    <div class="grid">
+        {% for image in photos %}
+            <label class="photo-choice">
+                <input type="checkbox" name="photo_delete" value="{{ image.rsplit('.', 1)[0] }}">
+                <img src="/thumbs/{{ thumb_name(image) }}">
+            </label>
+        {% else %}
+            <p>No photos yet.</p>
+        {% endfor %}
+    </div>
+
+    <div class="dialog-actions">
+        <button type="submit">Delete Selection</button>
+        <a href="/">Cancel</a>
+    </div>
+    </form>
+</body>
+</html>

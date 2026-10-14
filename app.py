@@ -33,7 +33,6 @@ if not APP_PASSWORD_HASH:
   print("hash not found for password, no one can log in.")
 
 
-
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 os.makedirs(PHOTO_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -219,6 +218,55 @@ def upload_from_folder():
   if not saved and not rejected:
     flash("the uploads folder was already empty.", "error")
   return redirect(url_for("upload_page"))
+
+@app.get("/delete")
+def delete_page():
+    photos_base = [os.path.splitext(name)[0] for name in list_photos()]
+    return render_template("delete.html", photos=photos_base)
+
+@app.post("/delete/send")
+def delete_photos():
+    photo_ids = request.form.getlist("photo_delete")
+    if not photo_ids:
+        flash("No photos selected.", "error")
+        return redirect(url_for("delete_page"))
+
+    # Database first: remove links, then the photo rows, in one transaction
+    conn = get_db()
+    try:
+        for photo_id in photo_ids:
+            conn.execute("DELETE FROM album_photos WHERE photo_id = ?", (photo_id,))
+            conn.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        app.logger.exception("Could not delete photo rows")
+        flash("Could not delete the selected photos.", "error")
+        return redirect(url_for("delete_page"))
+    finally:
+        conn.close()
+
+    # Files second. Only names that list_photos() returns are touched,
+    # so user input never becomes a file path.
+    selected = set(photo_ids)
+    failed = []
+    for name in list_photos():
+        if os.path.splitext(name)[0] not in selected:
+            continue
+        for path in (os.path.join(PHOTO_DIR, name),
+                     os.path.join(THUMB_DIR, thumb_name(name))):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass  # already gone, nothing to do
+            except OSError as e:
+                failed.append(f"{os.path.basename(path)}: {e}")
+
+    flash(f"Deleted {len(photo_ids)} photo(s).", "success")
+    for message in failed:
+        flash(f"Could not remove file {message}", "error")
+    return redirect(url_for("delete_page"))
+
 @app.get("/albums")
 def album_page():
   photos_base =  [os.path.splitext(name)[0] for name in list_photos()]
