@@ -189,7 +189,7 @@ def upload_from_folder():
   saved = 0
   rejected = []
 
-  for name in sorted(os.listdir(UPLAOD_DIR)):
+  for name in sorted(os.listdir(UPLOAD_DIR)):
     src = os.path.join(UPLOAD_DIR, name)
     if not os.path.isfile(src):
       continue
