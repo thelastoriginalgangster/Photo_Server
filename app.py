@@ -211,6 +211,7 @@ def create_album():
 def delete_album():
   conn = get_db()
   album_id = request.form.get("delete_album", type=int)
+  app.logger.warning("delete requested: album_id=%r (%s)", album_id, type(album_id).__name__)
   if album_id is None:
     flash("No album selected.", "error")
     return redirect(url_for("album_page"))
@@ -221,7 +222,8 @@ def delete_album():
       flash(f"That album no longer exists.", "error")
       return redirect(url_for("album_page"))
 
-    conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
+    cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
+    app.logger.warning("removed %d link rows", cur.rowcount)
     conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
     conn.commit()
     flash(f"deleted album '{row['name']}'. its photos are still in the gallery.", "success") 
