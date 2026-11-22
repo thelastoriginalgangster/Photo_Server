@@ -6,4 +6,5 @@ thumbs/
 data/
 .env
 .DS_Store
+test.py
 uploads/
