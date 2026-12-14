@@ -7,8 +7,6 @@ services:
       SECRET_KEY: ${SECRET_KEY}
       APP_PASSWORD_HASH: ${APP_PASSWORD_HASH}
     volumes:
-      - /srv/photo-app/photos:/data/photos
-      - /srv/photo-app/thumbs:/data/thumbs
-      - /srv/photo-app/db:/data/db
-      - /srv/photo-app/uploads:/data/uploads
+      - ./data:/data:Z
+      - ./uploads:/data/uploads:Z
     restart: unless-stopped

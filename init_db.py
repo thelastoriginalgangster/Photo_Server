@@ -11,4 +11,4 @@ with open("schema.sql") as f:
 conn.commit()
 conn.close()
 
-print("Database ready at data/app.db")
+print("Database ready at /data/app.db")

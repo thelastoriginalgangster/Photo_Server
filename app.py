@@ -5,6 +5,7 @@ import sqlite3
 from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash
 from PIL import Image, ImageOps
 from werkzeug.security import check_password_hash
+import bcrpyt as bc
 
 try:
     import pillow_heif
@@ -21,16 +22,15 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
 
 DB_PATH = os.path.abspath(os.environ.get("DB_PATH", "./data/app.db"))
-PHOTO_DIR = os.path.abspath(os.environ.get("PHOTO_DIR", "./photos"))
+PHOTO_DIR = os.path.abspath(os.environ.get("PHOTO_DIR", "./data/photos"))
 UPLOAD_DIR = os.path.abspath(os.environ.get("UPLOAD_DIR", "./uploads"))
-THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./thumbs"))
-ALBUM_DIR = os.path.abspath(os.environ.get("ALBUM_DIR", "./albums"))
+THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./data/thumbs"))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
 THUMB_SIZE = (400, 400)
 APP_PASSWORD_HASH = os.environ.get("APP_PASSWORD_HASH")
 
 if not APP_PASSWORD_HASH:
-  print("hash not found for password, no one can log in.")
+    print("hash not found for password, no one can log in.")
 
 
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
@@ -57,6 +57,14 @@ def get_db():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+def add_photo_id_to_db(photo_id, hex_id, ext):
+    conn = get_db()
+    conn.execute("INSERT OR IGNORE INTO photos (id, id_og, ext) VALUES (?, ?, ?)", 
+                 (hex_id, photo_id, ext),
+                 )
+    conn.commit()
+    conn.close()
 
 def sync_photos_to_db():
     conn = get_db()
@@ -103,27 +111,38 @@ def fill_missing_thumbnails():
 app.jinja_env.globals["thumb_name"] = thumb_name
 @app.before_request
 def require_login():
-  #login page and sttic files must stay public
-  if request.endpoint in ("login", "static"):
-    return None
-  if not session.get("logged_in"):
-    return redirect(url_for("login"))
+    #login page and static files must stay public
+    if request.endpoint in ("login", "static"):
+        return None
+    if not session.get("logged_in"):
+        return redirect(url_for("login"))
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-  if request.method == "POST":
-    password = request.form.get("password", "")
-    if APP_PASSWORD_HASH and check_password_hash(APP_PASSWORD_HASH, password):
-      session.clear()
-      session["logged_in"] = True
-      return redirect(url_for("index"))
-    flash(f"worng password. try again.", "error")
-  return render_template("login.html")
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        if APP_PASSWORD_HASH and check_password_hash(APP_PASSWORD_HASH, password):
+            session.clear()
+            session["logged_in"] = True
+            return redirect(url_for("index"))
+        flash("wrong password. try again.", "error")
+    return render_template("login.html")
 
+@app.post("/create_user")
+def user_create(uid, pid):
+    conn = get_db()
+    how_many_u = conn.execute("SELECT COUNT(user_id) FROM user_ids")
+    new_id_num = how_many_u + 1
+    encp = pid.encode("utf-8")
+    salt = bc.gensalt()
+    hash_encp = bc.hashpw(encp, salt)
+    conn.execute("INSERT OR IGNORE INTO user_ids (user_id, user_name, user_pass) VALUES (?, ?, ?)", (new_id_num, uid, encp))
+    conn.commit()
+    conn.close()
 @app.post("/logout")
 def logout():
-  session.clear()
-  return redirect(url_for("login"))
+    session.clear()
+    return redirect(url_for("login"))
 
 @app.get("/")
 def index():
@@ -153,7 +172,6 @@ def upload_page():
 @app.post("/upload")
 def upload():
     saved = 0
-
     for f in request.files.getlist("photo"):
         if f.filename == "":
             continue
@@ -164,10 +182,13 @@ def upload():
             flash(f"{original}: unsupported file type, not saved.", "error")
             continue
 
-        full_id = uuid.uuid4().hex + ext
+        hex_id = uuid.uuid4().hex 
+        full_id = hex_id + ext
         path = os.path.join(PHOTO_DIR, full_id)
         f.save(path)
-
+        
+        add_photo_id_to_db(os.path.splitext(original)[0], hex_id, ext)
+        
         try:
             make_thumbnail(full_id)
         except Exception as e:
@@ -180,44 +201,44 @@ def upload():
 
     if saved:
         flash(f"Saved {saved} photo(s).", "success")
-    sync_photos_to_db()
+        sync_photos_to_db()
     return redirect(url_for("upload_page"))
 
 @app.post("/upload/from-folder")
 def upload_from_folder():
-  saved = 0
-  rejected = []
+    saved = 0
+    rejected = []
 
-  for name in sorted(os.listdir(UPLOAD_DIR)):
-    src = os.path.join(UPLOAD_DIR, name)
-    if not os.path.isfile(src):
-      continue
-    ext = os.path.splitext(name)[1].lower()
-    if ext not in ALLOWED_EXTENSIONS:
-      rejected.append(f"{name} : unsupported file type")
-      continue
-    new_name = uuid.uuid4().hex + ext
-    dst = os.path.join(PHOTO_DIR, new_name)
-    #copy2 keeps OG mod time rather than copy time
-    shutil.copy2(src, dst)
+    for name in sorted(os.listdir(UPLOAD_DIR)):
+        src = os.path.join(UPLOAD_DIR, name)
+        if not os.path.isfile(src):
+            continue
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            rejected.append(f"{name} : unsupported file type")
+            continue
+        new_name = uuid.uuid4().hex + ext
+        dst = os.path.join(PHOTO_DIR, new_name)
+        #copy2 keeps OG mod time rather than copy time
+        shutil.copy2(src, dst)
 
-    try:
-      make_thumbnail(new_name)
-    except:
-      os.remove(dst)
-      rejected.append(f"{name}: could not make thumbnail")
-      continue
-    os.remove(src)
-    saved += 1
+        try:
+            make_thumbnail(new_name)
+        except:
+            os.remove(dst)
+            rejected.append(f"{name}: could not make thumbnail")
+            continue
+        os.remove(src)
+        saved += 1
 
-  sync_photos_to_db()
-  if saved:
-    flash(f"Imported {saved} photo(s) from the uploads folder.", "success")
-  for message in rejected:
-    flash(message, "error")
-  if not saved and not rejected:
-    flash("the uploads folder was already empty.", "error")
-  return redirect(url_for("upload_page"))
+    if saved:
+        sync_photos_to_db()
+        flash(f"Imported {saved} photo(s) from the uploads folder.", "success")
+    for message in rejected:
+        flash(message, "error")
+    if not saved and not rejected:
+        flash("the uploads folder was already empty.", "error")
+    return redirect(url_for("upload_page"))
 
 @app.get("/delete")
 def delete_page():
@@ -269,86 +290,86 @@ def delete_photos():
 
 @app.get("/albums")
 def album_page():
-  photos_base =  [os.path.splitext(name)[0] for name in list_photos()]
-  return render_template("albums.html", albums=list_albums(), photos=photos_base)
+    photos_base =  [os.path.splitext(name)[0] for name in list_photos()]
+    return render_template("albums.html", albums=list_albums(), photos=photos_base)
 
 
 @app.post("/albums")
 def create_album():
-  album = request.form.get("album_name", "").strip()
-  if album == "":
-    flash(f"no name given, try again.")
-    return redirect(url_for("album_page"))
+    album = request.form.get("album_name", "").strip()
+    if album == "":
+        flash("no name given, try again.")
+        return redirect(url_for("album_page"))
 
-  conn = get_db()
-  existing = conn.execute("SELECT 1 FROM albums WHERE name = ?", (album,)).fetchone()
-  if existing:
+    conn = get_db()
+    existing = conn.execute("SELECT 1 FROM albums WHERE name = ?", (album,)).fetchone()
+    if existing:
+        conn.close()
+        flash(f"An album named '{album}' already exists.")
+        return redirect(url_for("album_page"))
+
+    conn.execute("INSERT INTO albums (name) VALUES (?)", (album,))
+    conn.commit()
     conn.close()
-    flash(f"An album named '{album}' already exists.")
+    flash(f"album '{album}' succesfully created")
     return redirect(url_for("album_page"))
-
-  conn.execute("INSERT INTO albums (name) VALUES (?)", (album,))
-  conn.commit()
-  conn.close()
-  flash(f"album '{album}' succesfully created")
-  return redirect(url_for("album_page"))
 
 @app.post("/albums/delete")
 def delete_album():
-  conn = get_db()
-  album_id = request.form.get("delete_album", type=int)
-  app.logger.warning("delete requested: album_id=%r (%s)", album_id, type(album_id).__name__)
-  if album_id is None:
-    flash("No album selected.", "error")
+    album_id = request.form.get("delete_album", type=int)
+    app.logger.warning("delete requested: album_id=%r (%s)", album_id, type(album_id).__name__)
+    if album_id is None:
+        flash("No album selected.", "error")
+        return redirect(url_for("album_page"))
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT name FROM albums WHERE id = ?", (album_id,)).fetchone()
+        if row is None:
+            conn.close()
+            flash("That album no longer exists.", "error")
+            return redirect(url_for("album_page"))
+
+        cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
+        app.logger.warning("removed %d link rows", cur.rowcount)
+        conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
+        conn.commit()
+        flash(f"deleted album '{row['name']}'. its photos are still in the gallery.", "success") 
+    except sqlite3.Error:
+        conn.rollback()
+        app.logger.exception("Could not delete album %s", album_id)
+        flash("Could not delete album", "error")
+    finally:
+        conn.close()
+
     return redirect(url_for("album_page"))
-  try:
-    row = conn.execute("SELECT name FROM albums WHERE id = ?", (album_id,)).fetchone()
-    if row is None:
-      conn.close()
-      flash(f"That album no longer exists.", "error")
-      return redirect(url_for("album_page"))
-
-    cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
-    app.logger.warning("removed %d link rows", cur.rowcount)
-    conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
-    conn.commit()
-    flash(f"deleted album '{row['name']}'. its photos are still in the gallery.", "success") 
-  except sqlite3.Error:
-    conn.rollback()
-    app.logger.exception("Could not delete album %s", album_id)
-    flash("Could not delete album", "error")
-  finally:
-    conn.close()
-
-  return redirect(url_for("album_page"))
 
 @app.post("/albums/add")
 def photo_to_album():
-  album_id = request.form.get("add_photo_album_select", type=int)
-  photo_ids = request.form.getlist("photo")
-  if album_id is None:
-    flash("choose an album first.", "error")
-    return redirect(url_for("album_page"))
-  if not photo_ids:
-    flash(f"no photos given", "error")
-    return redirect(url_for("album_page"))
+    album_id = request.form.get("add_photo_album_select", type=int)
+    photo_ids = request.form.getlist("photo")
+    if album_id is None:
+        flash("choose an album first.", "error")
+        return redirect(url_for("album_page"))
+    if not photo_ids:
+        flash("no photos given", "error")
+        return redirect(url_for("album_page"))
 
-  conn = get_db()
-  conn.executemany("INSERT OR IGNORE INTO album_photos (album_id, photo_id) VALUES (?, ?)", [(album_id, photos) for photos in photo_ids],)
-  conn.commit()
-  conn.close()
-  return redirect(url_for("album_page"))
+    conn = get_db()
+    conn.executemany("INSERT OR IGNORE INTO album_photos (album_id, photo_id) VALUES (?, ?)", [(album_id, photo_id) for photo_id in photo_ids],)
+    conn.commit()
+    conn.close()
+    return redirect(url_for("album_page"))
 
 @app.get("/albums/<int:album_id>")
 def view_album(album_id):
-  conn = get_db()
-  album = conn.execute("SELECT id, name FROM albums WHERE id =?", (album_id,)).fetchone()
-  if album is None:
+    conn = get_db()
+    album = conn.execute("SELECT id, name FROM albums WHERE id =?", (album_id,)).fetchone()
+    if album is None:
+        conn.close()
+        abort(404)
+    photos = conn.execute("SELECT p.id, p.ext FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = ?", (album_id,),).fetchall()
     conn.close()
-    abort(404)
-  photos = conn.execute("SELECT p.id, p.ext FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = ?", (album_id,),).fetchall()
-  conn.close()
-  return render_template("view_album.html", album=album, photos=photos)
+    return render_template("view_album.html", album=album, photos=photos)
 
 
 
