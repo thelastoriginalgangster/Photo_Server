@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS album_photos (
     PRIMARY KEY (album_id, photo_id)
 );
 CREATE TABLE IF NOT EXISTS user_ids (
-    user_id INTEGER PRIMARY KEY,
+    user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_name TEXT NOT NULL DEFAULT "global",
-    user_pass TEXT NOT NULL DEFAULT "",
-)
+    user_pass TEXT NOT NULL DEFAULT ""
+);

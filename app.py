@@ -4,8 +4,7 @@ import uuid
 import sqlite3
 from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash
 from PIL import Image, ImageOps
-from werkzeug.security import check_password_hash
-import bcrpyt as bc
+import bcrypt as bc
 
 try:
     import pillow_heif
@@ -28,6 +27,7 @@ THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./data/thumbs"))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
 THUMB_SIZE = (400, 400)
 APP_PASSWORD_HASH = os.environ.get("APP_PASSWORD_HASH")
+PUB_ENDPOINTS = {"login", "account_page", "user_create", "static"}
 
 if not APP_PASSWORD_HASH:
     print("hash not found for password, no one can log in.")
@@ -39,10 +39,14 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(THUMB_DIR, exist_ok=True)
 
 def list_photos():
+    user = session.get("user_id")
+    conn = get_db()
+    rows = conn.execute("SELECT id FROM photos WHERE uploaded_by = ? OR uploaded_by = 'global'", (user,)).fetchall()
+    allowed_ids = {r[0] for r in rows}
     names = [
         n for n in os.listdir(PHOTO_DIR)
-        if os.path.splitext(n)[1].lower() in ALLOWED_EXTENSIONS
-    ]
+        if (parts := os.path.splitext(n))[1].lower() in ALLOWED_EXTENSIONS and parts[0] in allowed_ids   
+        ]
     # Newest first, based on write time
     names.sort(key=lambda n: os.path.getmtime(os.path.join(PHOTO_DIR, n)), reverse=True)
     return names
@@ -58,10 +62,10 @@ def get_db():
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
-def add_photo_id_to_db(photo_id, hex_id, ext):
+def add_photo_id_to_db(photo_id, hex_id, ext, user):
     conn = get_db()
-    conn.execute("INSERT OR IGNORE INTO photos (id, id_og, ext) VALUES (?, ?, ?)", 
-                 (hex_id, photo_id, ext),
+    conn.execute("INSERT OR IGNORE INTO photos (id, id_og, ext, uploaded_by) VALUES (?, ?, ?, ?)", 
+                 (hex_id, photo_id, ext, user),
                  )
     conn.commit()
     conn.close()
@@ -112,7 +116,7 @@ app.jinja_env.globals["thumb_name"] = thumb_name
 @app.before_request
 def require_login():
     #login page and static files must stay public
-    if request.endpoint in ("login", "static"):
+    if request.endpoint in PUB_ENDPOINTS:
         return None
     if not session.get("logged_in"):
         return redirect(url_for("login"))
@@ -120,25 +124,62 @@ def require_login():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        user = request.form.get("user", "")
         password = request.form.get("password", "")
-        if APP_PASSWORD_HASH and check_password_hash(APP_PASSWORD_HASH, password):
+        
+        conn = get_db()
+        row = conn.execute("SELECT user_name, user_id, user_pass FROM user_ids WHERE user_name = ?", (user,)).fetchone()
+
+        if row is not None:
+            db_user, db_id, db_pass = row
+        else:
+            db_user, db_id, db_pass = None
+
+        if db_user is None:
+            flash("No user with that name. Try again.", "error")
+            return render_template("login.html")
+        
+        pass_atp = password.encode("utf-8")
+        
+        if bc.checkpw(pass_atp, db_pass) is True: 
             session.clear()
             session["logged_in"] = True
+            session["user_id"] = db_id
+            session["user_name"] = db_user
             return redirect(url_for("index"))
         flash("wrong password. try again.", "error")
     return render_template("login.html")
 
-@app.post("/create_user")
-def user_create(uid, pid):
+@app.get("/create_account")
+def account_page():
+    return render_template("create_acc.html")
+
+
+@app.post("/create_acc")
+def user_create():
+    user = request.form.get("user", "").strip()
+    passw = request.form.get("pass", "")
+    passw_check = request.form.get("pass_2", "")
+    if passw != passw_check:
+        flash("Passwords did not match. Try again.", "error")
+        return redirect(url_for("account_page"))
+    
     conn = get_db()
-    how_many_u = conn.execute("SELECT COUNT(user_id) FROM user_ids")
-    new_id_num = how_many_u + 1
-    encp = pid.encode("utf-8")
+    db_user = conn.execute("SELECT user_name FROM user_ids WHERE user_name = ?", (user,)).fetchone()
+    if db_user is not None:
+        flash("User already exists. Login to continue.", "error")
+        return redirect(url_for("account_page"))
+
+    
+    encp = passw.encode("utf-8")
     salt = bc.gensalt()
     hash_encp = bc.hashpw(encp, salt)
-    conn.execute("INSERT OR IGNORE INTO user_ids (user_id, user_name, user_pass) VALUES (?, ?, ?)", (new_id_num, uid, encp))
+    conn.execute("INSERT OR IGNORE INTO user_ids (user_name, user_pass) VALUES (?, ?)", (user, hash_encp))
     conn.commit()
     conn.close()
+    flash("New account made!", "success")
+    return redirect(url_for("login"))
+
 @app.post("/logout")
 def logout():
     session.clear()
@@ -148,7 +189,7 @@ def logout():
 def index():
     fill_missing_thumbnails()
     sync_photos_to_db()
-    return render_template("gallery.html", photos=list_photos())
+    return render_template("gallery.html", photos=list_photos(), user_id=session["user_name"])
 
 @app.get("/photos/<path:filename>")
 def photo(filename):
@@ -172,6 +213,8 @@ def upload_page():
 @app.post("/upload")
 def upload():
     saved = 0
+    user = session.get("user_id")
+
     for f in request.files.getlist("photo"):
         if f.filename == "":
             continue
@@ -187,7 +230,7 @@ def upload():
         path = os.path.join(PHOTO_DIR, full_id)
         f.save(path)
         
-        add_photo_id_to_db(os.path.splitext(original)[0], hex_id, ext)
+        add_photo_id_to_db(os.path.splitext(original)[0], hex_id, ext, user)
         
         try:
             make_thumbnail(full_id)

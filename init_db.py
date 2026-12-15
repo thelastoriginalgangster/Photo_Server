@@ -7,8 +7,8 @@ os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 conn = sqlite3.connect(DB_PATH)
 with open("schema.sql") as f:
-  conn.executescript(f.read())
+    conn.executescript(f.read())
 conn.commit()
 conn.close()
 
-print("Database ready at /data/app.db")
+print(f"Database ready at {DB_PATH}")
