@@ -10,3 +10,5 @@ test.py
 uploads/
 requirements.lock
 logs.txt
+back_import.db
+read_db.py

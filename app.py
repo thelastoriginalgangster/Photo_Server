@@ -13,16 +13,16 @@ except ImportError:
     pass  # HEIC uploads will be rejected without pillow-heif
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 100 MB per submission
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB per submission
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 # flash() needs a secret key. Set a real one on the server.
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
-
+FAILED_DIR = os.path.abspath(os.environ.get("FAILED_DIR", "./data/failed_uploads"))
 DB_PATH = os.path.abspath(os.environ.get("DB_PATH", "./data/app.db"))
 PHOTO_DIR = os.path.abspath(os.environ.get("PHOTO_DIR", "./data/photos"))
-UPLOAD_DIR = os.path.abspath(os.environ.get("UPLOAD_DIR", "./uploads"))
+UPLOAD_DIR = os.path.abspath(os.environ.get("UPLOAD_DIR", "./data/uploads"))
 THUMB_DIR = os.path.abspath(os.environ.get("THUMB_DIR", "./data/thumbs"))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
 THUMB_SIZE = (400, 400)
@@ -37,8 +37,15 @@ os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 os.makedirs(PHOTO_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(THUMB_DIR, exist_ok=True)
+os.makedirs(FAILED_DIR, exist_ok=True)
 
 def list_photos():
+    return [
+        n for n in os.listdir(PHOTO_DIR)
+        if os.path.splitext(n)[1].lower() in ALLOWED_EXTENSIONS
+        ]
+
+def list_photos_for_user():
     user = session.get("user_id")
     conn = get_db()
     rows = conn.execute("SELECT id FROM photos WHERE uploaded_by = ? OR uploaded_by = 'global'", (user,)).fetchall()
@@ -49,12 +56,26 @@ def list_photos():
         ]
     # Newest first, based on write time
     names.sort(key=lambda n: os.path.getmtime(os.path.join(PHOTO_DIR, n)), reverse=True)
+    conn.close()
     return names
 def list_albums():
     conn = get_db()
-    rows = conn.execute("SELECT id, name FROM albums ORDER BY name").fetchall()
+    user = session.get("user_id")
+    rows = conn.execute("SELECT id, name FROM albums WHERE owner = ? ORDER BY name", (user,)).fetchall()
     conn.close()
     return rows
+
+def get_or_create_album(album_name, user):
+    conn = get_db()
+    row = conn.execute("SELECT id FROM albums WHERE name = ? AND owner = ?", (album_name, user)).fetchone()
+    if row is not None:
+        conn.close()
+        return row["id"]
+
+    cur = conn.execute("INSERT INTO albums (name, owner) VALUES (?, ?)", (album_name, user))
+    conn.commit()
+    conn.close()
+    return cur.lastrowid
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -75,8 +96,8 @@ def sync_photos_to_db():
     for name in list_photos():
         photo_id, ext = os.path.splitext(name)
         conn.execute(
-            "INSERT OR IGNORE INTO photos (id, ext) VALUES (?, ?)",
-            (photo_id, ext),
+            "INSERT OR IGNORE INTO photos (id, id_og, ext, uploaded_by) VALUES (?, ?, ?, ?)",
+            (photo_id, photo_id, ext, 'global')
         )
     conn.commit()
     conn.close()
@@ -133,7 +154,7 @@ def login():
         if row is not None:
             db_user, db_id, db_pass = row
         else:
-            db_user, db_id, db_pass = None
+            db_user, db_id, db_pass = None, None, None
 
         if db_user is None:
             flash("No user with that name. Try again.", "error")
@@ -148,6 +169,7 @@ def login():
             session["user_name"] = db_user
             return redirect(url_for("index"))
         flash("wrong password. try again.", "error")
+        conn.close()
     return render_template("login.html")
 
 @app.get("/create_account")
@@ -189,7 +211,7 @@ def logout():
 def index():
     fill_missing_thumbnails()
     sync_photos_to_db()
-    return render_template("gallery.html", photos=list_photos(), user_id=session["user_name"])
+    return render_template("gallery.html", photos=list_photos_for_user(), user_id=session["user_name"])
 
 @app.get("/photos/<path:filename>")
 def photo(filename):
@@ -220,62 +242,96 @@ def upload():
             continue
 
         original = f.filename
-        ext = os.path.splitext(original)[1].lower()
+        base, ext = os.path.splitext(original)
+        ext = ext.lower()
         if ext not in ALLOWED_EXTENSIONS:
             flash(f"{original}: unsupported file type, not saved.", "error")
             continue
 
-        hex_id = uuid.uuid4().hex 
-        full_id = hex_id + ext
-        path = os.path.join(PHOTO_DIR, full_id)
+        hex_id = uuid.uuid4().hex
+        disk_name = hex_id + ext
+        path = os.path.join(PHOTO_DIR, disk_name)
         f.save(path)
         
-        add_photo_id_to_db(os.path.splitext(original)[0], hex_id, ext, user)
         
         try:
-            make_thumbnail(full_id)
+            make_thumbnail(disk_name)
         except Exception as e:
             # Remove the original so photos/ never holds a file the gallery can't show
             os.remove(path)
             flash(f"{original}: could not make a thumbnail ({e}). Not saved.", "error")
             continue
 
+        add_photo_id_to_db(os.path.splitext(base, hex_id, ext, user))
         saved += 1
 
     if saved:
         flash(f"Saved {saved} photo(s).", "success")
-        sync_photos_to_db()
     return redirect(url_for("upload_page"))
 
 @app.post("/upload/from-folder")
 def upload_from_folder():
     saved = 0
     rejected = []
+    user = session.get("user_id")
+    
+    for root, dirs, files in os.walk(UPLOAD_DIR):
+        dirs[:] = [d for d in sorted(dirs) if not d.startswith(".")]
+        album_name = None if root == UPLOAD_DIR else os.path.basename(root)
 
-    for name in sorted(os.listdir(UPLOAD_DIR)):
-        src = os.path.join(UPLOAD_DIR, name)
-        if not os.path.isfile(src):
-            continue
-        ext = os.path.splitext(name)[1].lower()
-        if ext not in ALLOWED_EXTENSIONS:
-            rejected.append(f"{name} : unsupported file type")
-            continue
-        new_name = uuid.uuid4().hex + ext
-        dst = os.path.join(PHOTO_DIR, new_name)
-        #copy2 keeps OG mod time rather than copy time
-        shutil.copy2(src, dst)
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
 
-        try:
-            make_thumbnail(new_name)
-        except:
-            os.remove(dst)
-            rejected.append(f"{name}: could not make thumbnail")
-            continue
-        os.remove(src)
-        saved += 1
+            src = os.path.join(root, name)
+            if not os.path.isfile(src):
+                continue
+            
+            base, ext = os.path.splitext(name)
+            ext = ext.lower()
 
+            if ext not in ALLOWED_EXTENSIONS:
+                shutil.move(src, os.path.join(FAILED_DIR, name))
+                rejected.append(f"{name} : unsupported file type")
+                continue
+            hex_id = uuid.uuid4().hex
+            disk_name = hex_id + ext
+
+            dst = os.path.join(PHOTO_DIR, disk_name)
+            #copy2 keeps OG mod time rather than copy time
+            shutil.copy2(src, dst)
+
+            try:
+                make_thumbnail(disk_name)
+            except:
+                os.remove(dst)
+                shutil.move(src, os.path.join(FAILED_DIR, name))
+                rejected.append(f"{name}: could not make thumbnail")
+                continue
+            add_photo_id_to_db(base, hex_id, ext, user)
+
+            if album_name:
+                conn = get_db()
+                try:
+                    album_id = get_or_create_album(album_name, user)
+                    conn.execute(
+                        "INSERT OR IGNORE INTO album_photos (album_id, photo_id) VALUES (?, ?)",
+                        (album_id, hex_id)
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+
+            saved += 1
+            os.remove(src)
+
+    for root, dirs, files in os.walk(UPLOAD_DIR, topdown=False):
+        if root == UPLOAD_DIR:
+            continue
+        if not os.listdir(root):
+            os.rmdir(root)
+    
     if saved:
-        sync_photos_to_db()
         flash(f"Imported {saved} photo(s) from the uploads folder.", "success")
     for message in rejected:
         flash(message, "error")
@@ -285,7 +341,7 @@ def upload_from_folder():
 
 @app.get("/delete")
 def delete_page():
-    photos_base = [os.path.splitext(name)[0] for name in list_photos()]
+    photos_base = [os.path.splitext(name)[0] for name in list_photos_for_user()]
     return render_template("delete.html", photos=photos_base)
 
 @app.post("/delete/send")
@@ -333,7 +389,7 @@ def delete_photos():
 
 @app.get("/albums")
 def album_page():
-    photos_base =  [os.path.splitext(name)[0] for name in list_photos()]
+    photos_base =  [os.path.splitext(name)[0] for name in list_photos_for_user()]
     return render_template("albums.html", albums=list_albums(), photos=photos_base)
 
 
@@ -345,13 +401,14 @@ def create_album():
         return redirect(url_for("album_page"))
 
     conn = get_db()
-    existing = conn.execute("SELECT 1 FROM albums WHERE name = ?", (album,)).fetchone()
+    user = session.get("user_id")
+
+    existing = conn.execute("SELECT 1 FROM albums WHERE name = ? AND owner = ?", (album, user)).fetchone()
     if existing:
         conn.close()
         flash(f"An album named '{album}' already exists.")
         return redirect(url_for("album_page"))
-
-    conn.execute("INSERT INTO albums (name) VALUES (?)", (album,))
+    conn.execute("INSERT INTO albums (name, owner) VALUES (?, ?)", (album, user))
     conn.commit()
     conn.close()
     flash(f"album '{album}' succesfully created")
@@ -360,19 +417,20 @@ def create_album():
 @app.post("/albums/delete")
 def delete_album():
     album_id = request.form.get("delete_album", type=int)
+    user = session.get("user_id")
     app.logger.warning("delete requested: album_id=%r (%s)", album_id, type(album_id).__name__)
     if album_id is None:
         flash("No album selected.", "error")
         return redirect(url_for("album_page"))
     conn = get_db()
     try:
-        row = conn.execute("SELECT name FROM albums WHERE id = ?", (album_id,)).fetchone()
+        row = conn.execute("SELECT name FROM albums WHERE id = ? AND owner = ?", (album_id, user)).fetchone()
         if row is None:
             conn.close()
             flash("That album no longer exists.", "error")
             return redirect(url_for("album_page"))
 
-        cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
+        cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id))
         app.logger.warning("removed %d link rows", cur.rowcount)
         conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
         conn.commit()
@@ -397,8 +455,14 @@ def photo_to_album():
         flash("no photos given", "error")
         return redirect(url_for("album_page"))
 
+
+    user = session.get("user_id")
     conn = get_db()
-    conn.executemany("INSERT OR IGNORE INTO album_photos (album_id, photo_id) VALUES (?, ?)", [(album_id, photo_id) for photo_id in photo_ids],)
+    album = conn.execute("SELECT 1 FROM albums WHERE id = ? AND owner = ?", (album_id, user)).fetchone()
+    if album is None:
+        conn.close
+        abort(403)
+    conn.executemany("INSERT OR IGNORE INTO album_photos (album_id, photo_id) VALUES (?, ?)", [(album_id, photo_id) for photo_id in photo_ids])
     conn.commit()
     conn.close()
     return redirect(url_for("album_page"))
@@ -406,7 +470,8 @@ def photo_to_album():
 @app.get("/albums/<int:album_id>")
 def view_album(album_id):
     conn = get_db()
-    album = conn.execute("SELECT id, name FROM albums WHERE id =?", (album_id,)).fetchone()
+    user = session.get("user_id")
+    album = conn.execute("SELECT id, name FROM albums WHERE id =? AND owner = ?", (album_id, user)).fetchone()
     if album is None:
         conn.close()
         abort(404)
@@ -420,5 +485,6 @@ def view_album(album_id):
 
 if __name__ == "__main__":
     fill_missing_thumbnails()
+    sync_photos_to_db()
     app.run(debug=True, port=5001)
 

@@ -38,28 +38,29 @@ first_run() {
         {
             echo "SECRET_KEY=$SECRET_KEY"
             echo "APP_PASSWORD_HASH=${HASH//\$/\$\$}"
-            echo "BUILT=false"
+            echo "BUILT =false"
         } > .env
         chmod 600 .env
         echo ".env variables assigned"
     fi
    }
 
-create_container() {
-    if [[ -d ./data ]] && [[ -d ./uploads ]]; then
-        echo Container paths already created!
+create_directories() {
+    if [[ ! -d ./data ]]; then
+        mkdir -p ./data
+    fi    
+    
+    if [[ -d ./data/uploads && -d ./data/photos && -d ./data/thumbs && -d ./data/failed_uploads ]]; then
+        echo "Container paths already created!"
+    else
+        mkdir -p ./data/{uploads,photos,thumbs,failed_uploads} && echo "Creating container paths"
         return 0
     fi
-    echo "Creating host data paths in ./data"
-    mkdir -p ./data/{photos,thumbs,db}
-    [ -d ./uploads ] || mkdir ./uploads
-    
 }
 run_docker() {
     if grep -q 'BUILT=false' ./.env; then
         echo "Building container..." 
-        "$CONTAINER_CMD" compose up -d --build && echo "Container successfully built"
-        sed -i 's/^BUILT=.*/BUILT=true/' ./.env
+        "$CONTAINER_CMD" compose up -d --build && echo "Container successfully built" && sed -i 's/^BUILT=.*/BUILT=true/' ./.env
     else
         echo "Container already built: spinning it up..."
         "$CONTAINER_CMD" compose up -d && echo "Container is up"
@@ -76,8 +77,8 @@ run_docker() {
 STEPS=(
     "Checking dependencies:docker_setup"
     "Creating first-run runtimes:first_run"
-    "Creating $CONTAINER_CMD container:create_container"
-    "Starting container (this may take a while)...:run_docker"
+    "Creating $CONTAINER_CMD directories:create_directories"
+    "Starting/Building container (this may take a while)...:run_docker"
 )
 
 
@@ -119,3 +120,4 @@ run_installer() {
 }
 
 run_installer
+cat logs.txt

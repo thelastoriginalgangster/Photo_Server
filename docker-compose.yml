@@ -7,6 +7,5 @@ services:
       SECRET_KEY: ${SECRET_KEY}
       APP_PASSWORD_HASH: ${APP_PASSWORD_HASH}
     volumes:
-      - ./data:/data:Z
-      - ./uploads:/data/uploads:Z
+      - ./data:/data:z
     restart: unless-stopped

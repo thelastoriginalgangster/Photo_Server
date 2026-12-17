@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS photos (
     ext TEXT NOT NULL,
     uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
     captured TEXT DEFAULT CURRENT_TIMESTAMP,
-    uploaded_by TEXT DEFAULT "global" NOT NULL
+    uploaded_by TEXT DEFAULT 'global' NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS albums (
