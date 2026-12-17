@@ -263,7 +263,7 @@ def upload():
             flash(f"{original}: could not make a thumbnail ({e}). Not saved.", "error")
             continue
 
-        add_photo_id_to_db(os.path.splitext(base), hex_id, ext, user)
+        add_photo_id_to_db(base, hex_id, ext, user)
         saved += 1
 
     if saved:
