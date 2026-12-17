@@ -16,8 +16,7 @@ else
     exit 1
 fi
 
-echo "Spinning down container..."
-"$CONTAINER_CMD" compose down
+"$CONTAINER_CMD" compose down && echo "Spinning down container..."
 
 if [ -f ./.env ]; then
     rm -r ./.env && echo "removed .env"
