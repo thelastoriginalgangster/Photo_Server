@@ -21,8 +21,8 @@ docker_setup() {
     "$CONTAINER_CMD" compose version >/dev/null 2>&1 || {
         echo "Compose support for ($CONTAINER_CMD compose) is required." 2>&1
         exit 1
-    echo "Compose found for $CONTAINER_CMD"
     }
+echo "Compose found for $CONTAINER_CMD"
 }
 # first-run config
 first_run() {
@@ -38,7 +38,7 @@ first_run() {
         {
             echo "SECRET_KEY=$SECRET_KEY"
             echo "APP_PASSWORD_HASH=${HASH//\$/\$\$}"
-            echo "BUILT =false"
+            echo "BUILT=false"
         } > .env
         chmod 600 .env
         echo ".env variables assigned"
