@@ -2,9 +2,10 @@ import os
 import shutil
 import uuid
 import sqlite3
-from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash
+from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash, get_flashed_messages
 from PIL import Image, ImageOps
 import bcrypt as bc
+import jsonify
 
 try:
     import pillow_heif
@@ -262,11 +263,15 @@ def upload():
             flash(f"{original}: could not make a thumbnail ({e}). Not saved.", "error")
             continue
 
-        add_photo_id_to_db(os.path.splitext(base, hex_id, ext, user))
+        add_photo_id_to_db(os.path.splitext(base), hex_id, ext, user)
         saved += 1
 
     if saved:
         flash(f"Saved {saved} photo(s).", "success")
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        flashed = get_flashed_messages(with_categories=True)
+        messages = [{"category": cat, "message": msg} for cat, msg in flashed]
+        return jsonify({"messages": messages})
     return redirect(url_for("upload_page"))
 
 @app.post("/upload/from-folder")
