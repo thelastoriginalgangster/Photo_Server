@@ -3,3 +3,4 @@ pillow
 pillow-heif
 bcrypt
 gunicorn
+jsonify

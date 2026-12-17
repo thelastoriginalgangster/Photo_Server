@@ -2,10 +2,9 @@ import os
 import shutil
 import uuid
 import sqlite3
-from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash, get_flashed_messages
+from flask import abort, Flask, render_template, request, redirect,session, url_for, send_from_directory, flash, get_flashed_messages, jsonify
 from PIL import Image, ImageOps
 import bcrypt as bc
-import jsonify
 
 try:
     import pillow_heif
