@@ -1,36 +1,44 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <meta charset="utf-8">
-  <title>Upload</title>
+    <meta charset="utf-8">
+    <title>Upload</title>
 </head>
 <body>
-  <h1>Upload a Photo</h1>
+    <h1>Upload a Photo</h1>
 
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}
-      <p class="{{ category }}">{{ message }}</p>
-    {% endfor %}
-  {% endwith %}
-  {% if rejected %}
-    <p>Skipped {{ rejected }} file(s) with unsupported types.</p>
-  {% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p class="{{ category }}">{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+    {% if rejected %}
+        <p>Skipped {{ rejected }} file(s) with unsupported types.</p>
+    {% endif %}
 
 
-  <form method="post" action="/upload" enctype="multipart/form-data">
-    <input type="file" name="photo" accept="image/*" multiple required>
-    <div style="margin: 20px 0;">
-    <button type="submit">Upload</button>
+    <form id="upload-form" method="post" action="/upload" enctype="multipart/form-data">
+        <input id="photo-input" type="file" name="photo" accept="image/*" multiple required>
+        <div style="margin: 20px 0;">
+        <button type="submit">Upload</button>
+        </div>
+    </form>
+    <progress id="upload-progress" value="0" max="100" hidden></progress>
+    <p id="upload-status"></p>
+    <form method="post" action="/upload/from-folder">
+        <button type="submit">Upload All Images From Upload Folder</button>
+    </form>
+
+    <ul id="upload-messages">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <li class="{{ category }}">{{ message }}</li>
+            {% endfor %}
+        {% endwith %} 
+        <script src="/static/upload.js"></script>
+    <h1>View Gallery</h1>
+    <div>
+        <p><a href="/">Gallery</a></p>
     </div>
-  </form>
-
-  <form method="post" action="/upload/from-folder">
-    <button type="submit">Upload All Images From Upload Folder</button>
-  </form>
-
-  <h1>View Gallery</h1>
-  <div>
-    <p><a href="/">Gallery</a></p>
-  </div>
 </body>
 </html>
