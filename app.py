@@ -341,6 +341,11 @@ def upload_from_folder():
         flash(message, "error")
     if not saved and not rejected:
         flash("the uploads folder was already empty.", "error")
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        flashed = get_flashed_messages(with_categories=True)
+        messages = [{"category": cat, "message": msg} for cat, msg in flashed]
+        return jsonify({"messages": messages})
+
     return redirect(url_for("upload_page"))
 
 @app.get("/delete")
@@ -430,11 +435,10 @@ def delete_album():
     try:
         row = conn.execute("SELECT name FROM albums WHERE id = ? AND owner = ?", (album_id, user)).fetchone()
         if row is None:
-            conn.close()
             flash("That album no longer exists.", "error")
             return redirect(url_for("album_page"))
 
-        cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id))
+        cur = conn.execute("DELETE FROM album_photos WHERE album_id = ?", (album_id,))
         app.logger.warning("removed %d link rows", cur.rowcount)
         conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
         conn.commit()
