@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const statusText = document.getElementById("upload-status");
     const list = document.getElementById("upload-messages");
     const uploadBtn = form.querySelector("button[type='submit']");
-    const folderBtn = form.querySelector("button[type='submit']");
+    const folderBtn = folderForm.querySelector("button[type='submit']");
 
 
     function showMessages(messages) {
@@ -20,8 +20,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function resetControls() {
-        UploadBtn.disabled = false;
-        FolderBtn.disabled = false;
+        uploadBtn.disabled = false;
+        folderBtn.disabled = false;
         bar.hidden = true;
         bar.value = 0;
     }
@@ -93,6 +93,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const res = await fetch(folderForm.action, {
                 method: "POST",
                 headers: { "X-Requested-With": "XMLHttpRequest" }
+                body: new FormData(folderForm)
             });
             resetControls();
             if (!res.ok) {
@@ -102,8 +103,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const data = await res.json();
             statusText.textContent = "";
             showMessages(data.messages);
-        } catch {
-            resetControls;
+        } catch (err) {
+            console.error(err);
+            resetControls();
             statusText.textContent = "Import failed. You may need to log in again.";
         }
     });
